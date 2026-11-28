@@ -216,13 +216,13 @@ html[data-theme=retro]{color-scheme:dark;
       <div class="box" id="b-sell"></div></section>
     <aside class="col arb"><h2>Arbitraje</h2>
       <table class="calc" id="calc"><colgroup><col style="width:36%"><col style="width:42%"><col style="width:22%"></colgroup><tbody>
-        <tr><td>Compra ARS/USD<div class="sub who" id="c-buyname"></div></td><td class="v"><span class="tag" id="c-tagb"></span> <span id="c-buy">—</span></td><td class="x" id="c-spread"></td></tr>
+        <tr><td><span id="c-buylbl">Compra ARS/USD</span><div class="sub who" id="c-buyname"></div></td><td class="v"><span class="tag" id="c-tagb"></span> <span id="c-buy">—</span></td><td class="x" id="c-spread"></td></tr>
         <tr><td>Total ARS</td><td class="v"><input id="ars" inputmode="decimal" autocomplete="off" aria-label="Total en pesos"></td><td class="x"></td></tr>
-        <tr><td>Total USD</td><td class="v"><input id="usd" inputmode="decimal" autocomplete="off" aria-label="Total en dólares"></td><td class="x"></td></tr>
-        <tr><td>Conversión a USDT<div class="sub">por cada 1.000 USD</div><div class="sub neg" id="fw-note" hidden></div></td><td class="v"><div class="inb"><input id="fw" inputmode="decimal" autocomplete="off" aria-label="USDT por cada 1.000 USD"><span class="inb-t" id="fw-tag"></span></div></td><td class="x" id="c-ratio"></td></tr>
-        <tr><td>Fee conversión</td><td class="v" id="c-fee">—</td><td class="x"></td></tr>
+        <tr><td id="usd-lbl">Total USD</td><td class="v"><input id="usd" inputmode="decimal" autocomplete="off" aria-label="Total en dólares"></td><td class="x"></td></tr>
+        <tr class="r-off"><td>Conversión a USDT<div class="sub">por cada 1.000 USD</div><div class="sub neg" id="fw-note" hidden></div></td><td class="v"><div class="inb"><input id="fw" inputmode="decimal" autocomplete="off" aria-label="USDT por cada 1.000 USD"><span class="inb-t" id="fw-tag"></span></div></td><td class="x" id="c-ratio"></td></tr>
+        <tr class="r-off"><td>Fee conversión</td><td class="v" id="c-fee">—</td><td class="x"></td></tr>
         <tr><td>USDT</td><td class="v" id="c-usdt">—</td><td class="x"></td></tr>
-        <tr><td>Fee retiro</td><td class="v"><input id="fee-w" inputmode="decimal" autocomplete="off" aria-label="Fee de retiro en USDT"></td><td class="x">USDT</td></tr>
+        <tr class="r-off"><td>Fee retiro</td><td class="v"><input id="fee-w" inputmode="decimal" autocomplete="off" aria-label="Fee de retiro en USDT"></td><td class="x">USDT</td></tr>
         <tr><td>Fee venta P2P</td><td class="v"><input id="fee-p" inputmode="decimal" autocomplete="off" aria-label="Fee de venta P2P en USDT"></td><td class="x">USDT</td></tr>
         <tr class="sum"><td>USDT final</td><td class="v" id="c-net">—</td><td class="x"></td></tr>
         <tr><td>Venta ARS/USDT<div class="sub who" id="c-sellname"></div></td><td class="v"><span class="tag" id="c-tags"></span> <span id="c-sell">—</span></td><td class="x"></td></tr>
@@ -265,7 +265,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
 const S = {sub: {buy: 'oficial', sell: 'oficial'}, hidden: new Set(LS.get('hidden', [])), exOff: new Set(LS.get('exOff', [])), ver: !!LS.get('ver', false),
-  rates: null, p2p: {buy: null, sell: null}, at: {}, err: {}, busy: {}, sig: '', gen: 0, fw: LS.get('fw', null), amt: LS.get('amt', null) || {kind: 'usd', v: LS.get('usd', 1000) || 1000}, fee: LS.get('fee', {w: 0.5, p: 0.07}), sel: {buy: null, sell: null},
+  rates: null, p2p: {buy: null, sell: null}, at: {}, err: {}, busy: {}, sig: '', gen: 0, fw: LS.get('fw', null), amt: LS.get('amt', null) || {kind: 'usd', v: LS.get('usd', 1000) || 1000}, fee: LS.get('fee', {w: 0.5, p: 0.07}), sel: {buy: null, sell: null, buyp: null}, lastArs: null,
   ev: {rates: LS.get('evRates', 300), p2p: LS.get('evP2P', 30)}};
 const fav = d => `https://www.google.com/s2/favicons?domain=${d}&sz=64`;
 const EX = [{id: 'binance', name: 'Binance', logo: fav('binance.com')}, {id: 'okx', name: 'OKX', logo: fav('okx.com')}, {id: 'bybit', name: 'Bybit', logo: fav('bybit.com')}];
@@ -316,6 +316,7 @@ function ago(t) {
   return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : `hace ${Math.round(s / 3600)} h`;
 }
 const manualAgo = t => { const x = Date.parse(t); return isNaN(x) ? '' : ago(x); };
+const selKey = c => c === 'buy' && S.sub.buy === 'p2p' ? 'buyp' : c; // qué selección usa cada columna
 const msg = t => `<div class="msg">${t}</div>`;
 const fmtN = n => n.toLocaleString('es-AR', {maximumFractionDigits: 2});
 
@@ -345,8 +346,8 @@ function renderCol(c) {
     if (!d.ads.length) return box.innerHTML = warn + msg('Sin anuncios con estos filtros.');
     const first = d.ads.findIndex(a => !a.noQuota); // el mejor precio es el primero que sí tiene cupo
     box.innerHTML = warn + `<table><thead><tr><th class="ic"></th><th>Anunciante</th><th class="n">Precio</th><th class="n">Disponible · límites</th></tr></thead><tbody>` +
-      d.ads.map((a, i) => { const nq = !!a.noQuota, pk = c === 'sell' && !nq, k = a.ex + '|' + a.nick;
-      return `<tr class="${i === first ? 'best' : ''}${nq ? ' nq' : ''}${pk ? ' pick' : ''}${pk && S.sel.sell === k ? ' sel' : ''}"${pk ? ` data-k="${esc(k)}" tabindex="0" title="Usar en Arbitraje"` : ''}${nq ? ' title="Sin cupo ahora: el anunciante no tiene USDT disponibles para operar dentro de sus límites"' : ''}>
+      d.ads.map((a, i) => { const nq = !!a.noQuota, pk = !nq, k = a.ex + '|' + a.nick;
+      return `<tr class="${i === first ? 'best' : ''}${nq ? ' nq' : ''}${pk ? ' pick' : ''}${pk && S.sel[selKey(c)] === k ? ' sel' : ''}"${pk ? ` data-k="${esc(k)}" tabindex="0" title="Usar en Arbitraje"` : ''}${nq ? ' title="Sin cupo ahora: el anunciante no tiene USDT disponibles para operar dentro de sus límites"' : ''}>
         <td class="ic">${icon(EXM[a.ex]?.logo, EXM[a.ex]?.name)}</td>
         <td>${esc(a.nick)}${badgeHtml(a)}${nq ? '<span class="chip">Sin cupo</span>' : ''}
           <div class="sub">${[a.orders != null ? a.orders + ' órdenes/mes' : '', a.rate != null ? a.rate.toFixed(0) + '%' : ''].filter(Boolean).join(' · ')}</div></td>
@@ -370,21 +371,32 @@ function renderArb() {
   const bestB = provs.filter(p => !p.stale).sort((a, b) => a.buy - b.buy)[0];
   const bestS = ads[0]; // la lista de venta está ordenada: el primero es el precio más alto
   const selB = S.sel.buy && provs.find(p => p.id === S.sel.buy), selS = S.sel.sell && ads.find(a => a.ex + '|' + a.nick === S.sel.sell);
-  const buy = selB || bestB, top = selS || bestS;
-  const lost = (S.sel.buy && !selB && 'compra') || (S.sel.sell && !selS && 'venta');
+  // Compra: dólar oficial o, si la columna Compra está en USDT P2P, un anuncio P2P (el más barato con cupo si no se elige otro)
+  const p2pMode = S.sub.buy === 'p2p';
+  const buyAds = (S.p2p.buy?.ads || []).filter(a => !a.noQuota);
+  const selBA = S.sel.buyp && buyAds.find(a => a.ex + '|' + a.nick === S.sel.buyp);
+  const ba = selBA || buyAds[0], bo = selB || bestB;
+  const buy = p2pMode ? (ba ? {price: ba.price, name: `${ba.nick} · ${EXM[ba.ex]?.name || ba.ex}`} : null)
+                      : (bo ? {price: bo.buy, name: bo.name, stale: bo.stale} : null);
+  const selBuy = p2pMode ? !!selBA : !!selB, top = selS || bestS;
+  const lost = ((p2pMode ? S.sel.buyp && !selBA : S.sel.buy && !selB) && 'compra') || (S.sel.sell && !selS && 'venta');
   const fW = S.fee.w || 0, fP = S.fee.p || 0;
   const auto = S.rates?.fiwind?.rate ? S.rates.fiwind.rate * 1000 : null, manual = S.fw?.v || null, p1k = manual || auto;
 
   // Compra / venta elegidas
-  put('c-tagb', buy ? (selB ? 'elegido' : 'mejor precio') : ''); put('c-buy', buy ? money(buy.buy) : '—');
+  put('c-buylbl', p2pMode ? 'Compra ARS/USDT' : 'Compra ARS/USD'); put('usd-lbl', p2pMode ? 'Total USDT' : 'Total USD');
+  $('#usd').setAttribute('aria-label', p2pMode ? 'Total en USDT' : 'Total en dólares');
+  document.querySelectorAll('#calc .r-off').forEach(r => r.hidden = p2pMode); // en P2P no hay conversión a USDT ni fee de retiro
+  put('c-tagb', buy ? (selBuy ? 'elegido' : 'mejor precio') : ''); put('c-buy', buy ? money(buy.price) : '—');
   put('c-buyname', buy ? esc(buy.name) + (buy.stale ? ' <span class="chip">Desactualizado</span>' : '') : '');
   put('c-tags', top ? (selS ? 'elegido' : 'mejor precio') : ''); put('c-sell', top ? money(top.price) : '—');
   put('c-sellname', top ? `${esc(top.nick)} · ${esc(EXM[top.ex]?.name || top.ex)}` : '');
-  put('c-spread', buy && top ? `${sg(top.price / buy.buy - 1)}${fmt2(Math.abs(top.price / buy.buy - 1) * 100)}%` : '');
+  put('c-spread', buy && top ? `${sg(top.price / buy.price - 1)}${fmt2(Math.abs(top.price / buy.price - 1) * 100)}%` : '');
 
   // Total ARS <-> Total USD: el que se escribe a mano manda, el otro se calcula con el precio elegido
   const A = S.amt; let usd = null, ars = null;
-  if (A.kind === 'ars') { ars = A.v; usd = buy && A.v ? A.v / buy.buy : null; } else { usd = A.v; ars = buy && A.v ? A.v * buy.buy : null; }
+  if (A.kind === 'ars') { ars = A.v; usd = buy && A.v ? A.v / buy.price : null; } else { usd = A.v; ars = buy && A.v ? A.v * buy.price : null; } // usd = USD, o USDT en modo P2P
+  if (ars > 0) S.lastArs = ars;
   setV('usd', plain(usd)); setV('ars', plain(ars));
 
   // Conversión a USDT (por 1.000 USD): automática (gris) o manual
@@ -400,17 +412,18 @@ function renderArb() {
   put('fw-note', esc(note)); $('#fw-note').hidden = !note;
 
   // Resultado
-  const ok = buy && top && usd > 0 && p1k;
-  const usdt = ok ? usd * p1k / 1000 : null, net = ok ? usdt - fW - fP : null;
-  const sale = ok ? net * top.price : null, cost = ok ? usd * buy.buy : null, gain = ok ? sale - cost : null;
-  put('c-fee', ok ? fmt2((1 - p1k / 1000) * 100) + '%' : '—');
+  // Oficial: USD → USDT (conversión) − fee retiro − fee P2P · P2P: ya se compran USDT directo, solo queda el fee P2P
+  const ok = buy && top && usd > 0 && (p2pMode || p1k);
+  const usdt = ok ? (p2pMode ? usd : usd * p1k / 1000) : null, net = ok ? usdt - (p2pMode ? 0 : fW) - fP : null;
+  const sale = ok ? net * top.price : null, cost = ok ? usd * buy.price : null, gain = ok ? sale - cost : null;
+  put('c-fee', ok && !p2pMode ? fmt2((1 - p1k / 1000) * 100) + '%' : '—');
   put('c-usdt', ok ? fmt2(usdt) : '—'); put('c-net', ok ? fmt2(net) : '—');
   put('c-sale', ok ? money(sale) : '—');
   put('c-gain', ok ? `<span class="${gain >= 0 ? 'pos' : 'neg'}">${sg(gain)}${money(Math.abs(gain))}</span>` : '—');
   put('c-pct', ok ? `<span class="${gain >= 0 ? 'pos' : 'neg'}">${sg(gain)}${fmt2(Math.abs(gain / cost) * 100)}%</span>` : '');
 
-  const hint = S.sel.buy || S.sel.sell ? '<button class="lnk" id="arb-reset">Volver a los mejores precios</button>' : 'Tocá una fila de Compra (dólar oficial) y una de Venta (USDT P2P) para elegirlas.';
-  put('arb-msg', !buy ? 'Esperando precios del dólar oficial…' : !top ? 'Mostrá "USDT P2P" en la columna Venta para calcular.'
+  const hint = S.sel.buy || S.sel.sell || S.sel.buyp ? '<button class="lnk" id="arb-reset">Volver a los mejores precios</button>' : 'Tocá una fila de Compra (dólar oficial o USDT P2P) y una de Venta (USDT P2P) para elegirlas.';
+  put('arb-msg', !buy ? (p2pMode ? 'Esperando precios de USDT en Compra…' : 'Esperando precios del dólar oficial…') : !top ? 'Mostrá "USDT P2P" en la columna Venta para calcular.'
     : (lost ? `<span class="neg">Tu selección de ${lost} ya no figura en la lista: se usa el mejor precio.</span><br>` : '') + hint);
 }
 
@@ -454,20 +467,21 @@ const ensure = () => { if (!S.rates) loadRates(); ['buy', 'sell'].forEach(c => {
 // Pestañas Dólar oficial / USDT Binance de cada columna
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  const c = seg.dataset.c; S.sub[c] = b.dataset.s;
+  const c = seg.dataset.c, prev = S.sub[c]; S.sub[c] = b.dataset.s;
+  if (c === 'buy' && prev !== S.sub.buy && S.lastArs) { S.amt = {kind: 'ars', v: S.lastArs}; LS.set('amt', S.amt); } // el monto en pesos queda fijo; los USD/USDT se recalculan
   seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
-  renderCol(c); renderStatus(); ensure();
+  renderCol(c); renderArb(); renderStatus(); ensure();
 }));
 
-// Elegir fila para el arbitraje (Compra: dólar oficial · Venta: USDT P2P)
+// Elegir fila para el arbitraje (Compra: dólar oficial o USDT P2P · Venta: USDT P2P)
 for (const c of ['buy', 'sell']) {
   const box = $('#b-' + c);
   const pick = e => { const tr = e.target.closest('tr.pick'); if (!tr) return;
-    const k = tr.dataset.k; S.sel[c] = S.sel[c] === k ? null : k; renderCol(c); renderArb(); };
+    const k = tr.dataset.k, sk = selKey(c); S.sel[sk] = S.sel[sk] === k ? null : k; renderCol(c); renderArb(); };
   box.addEventListener('click', pick);
   box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr.pick')) { e.preventDefault(); pick(e); } });
 }
-$('#arb-msg').addEventListener('click', e => { if (e.target.id === 'arb-reset') { S.sel = {buy: null, sell: null}; renderAll(); } });
+$('#arb-msg').addEventListener('click', e => { if (e.target.id === 'arb-reset') { S.sel = {buy: null, sell: null, buyp: null}; renderAll(); } });
 
 // Panel de filtros
 function buildList() {
