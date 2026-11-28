@@ -225,7 +225,7 @@ html[data-theme=retro]{color-scheme:dark;
         <tr class="r-off"><td>Fee retiro</td><td class="v"><input id="fee-w" inputmode="decimal" autocomplete="off" aria-label="Fee de retiro en USDT"></td><td class="x">USDT</td></tr>
         <tr><td>Fee venta P2P</td><td class="v"><input id="fee-p" inputmode="decimal" autocomplete="off" aria-label="Fee de venta P2P en USDT"></td><td class="x">USDT</td></tr>
         <tr class="sum"><td>USDT final</td><td class="v" id="c-net">—</td><td class="x"></td></tr>
-        <tr><td>Venta ARS/USDT<div class="sub who" id="c-sellname"></div></td><td class="v"><span class="tag" id="c-tags"></span> <span id="c-sell">—</span></td><td class="x"></td></tr>
+        <tr><td><span id="c-selllbl">Venta ARS/USDT</span><div class="sub who" id="c-sellname"></div></td><td class="v"><span class="tag" id="c-tags"></span> <span id="c-sell">—</span></td><td class="x"></td></tr>
         <tr><td>Total ARS venta</td><td class="v" id="c-sale">—</td><td class="x"></td></tr>
         <tr class="tot"><td>Ganancia</td><td class="v" id="c-gain">—</td><td class="x" id="c-pct"></td></tr>
       </tbody></table>
@@ -380,22 +380,29 @@ function renderArb() {
                       : (bo ? {price: bo.buy, name: bo.name, stale: bo.stale} : null);
   const selBuy = p2pMode ? !!selBA : !!selB, top = selS || bestS;
   const lost = ((p2pMode ? S.sel.buyp && !selBA : S.sel.buy && !selB) && 'compra') || (S.sel.sell && !selS && 'venta');
+  // Patas: oficial → pagás el dólar oficial y cobrás el anuncio de Venta. P2P (publicando tus avisos) → pagás al precio de la pestaña Venta
+  // (tu aviso de compra) y cobrás al de la pestaña Compra (tu aviso de venta): el cálculo va al revés
+  const topL = top ? {price: top.price, name: `${top.nick} · ${EXM[top.ex]?.name || top.ex}`} : null;
+  const inLeg = p2pMode ? topL : buy, outLeg = p2pMode ? buy : topL;
+  const inSel = p2pMode ? !!selS : selBuy, outSel = p2pMode ? selBuy : !!selS;
   const fW = S.fee.w || 0, fP = S.fee.p || 0;
   const auto = S.rates?.fiwind?.rate ? S.rates.fiwind.rate * 1000 : null, manual = S.fw?.v || null, p1k = manual || auto;
 
   // Compra / venta elegidas
-  put('c-buylbl', p2pMode ? 'Compra ARS/USDT' : 'Compra ARS/USD'); put('usd-lbl', p2pMode ? 'Total USDT' : 'Total USD');
+  put('c-buylbl', p2pMode ? 'Compra ARS/USDT <span class="sub">(pestaña Venta)</span>' : 'Compra ARS/USD');
+  put('c-selllbl', p2pMode ? 'Venta ARS/USDT <span class="sub">(pestaña Compra)</span>' : 'Venta ARS/USDT');
+  put('usd-lbl', p2pMode ? 'Total USDT' : 'Total USD');
   $('#usd').setAttribute('aria-label', p2pMode ? 'Total en USDT' : 'Total en dólares');
   document.querySelectorAll('#calc .r-off').forEach(r => r.hidden = p2pMode); // en P2P no hay conversión a USDT ni fee de retiro
-  put('c-tagb', buy ? (selBuy ? 'elegido' : 'mejor precio') : ''); put('c-buy', buy ? money(buy.price) : '—');
-  put('c-buyname', buy ? esc(buy.name) + (buy.stale ? ' <span class="chip">Desactualizado</span>' : '') : '');
-  put('c-tags', top ? (selS ? 'elegido' : 'mejor precio') : ''); put('c-sell', top ? money(top.price) : '—');
-  put('c-sellname', top ? `${esc(top.nick)} · ${esc(EXM[top.ex]?.name || top.ex)}` : '');
-  put('c-spread', buy && top ? `${sg(top.price / buy.price - 1)}${fmt2(Math.abs(top.price / buy.price - 1) * 100)}%` : '');
+  put('c-tagb', inLeg ? (inSel ? 'elegido' : 'mejor precio') : ''); put('c-buy', inLeg ? money(inLeg.price) : '—');
+  put('c-buyname', inLeg ? esc(inLeg.name) + (inLeg.stale ? ' <span class="chip">Desactualizado</span>' : '') : '');
+  put('c-tags', outLeg ? (outSel ? 'elegido' : 'mejor precio') : ''); put('c-sell', outLeg ? money(outLeg.price) : '—');
+  put('c-sellname', outLeg ? esc(outLeg.name) : '');
+  put('c-spread', inLeg && outLeg ? `${sg(outLeg.price / inLeg.price - 1)}${fmt2(Math.abs(outLeg.price / inLeg.price - 1) * 100)}%` : '');
 
   // Total ARS <-> Total USD: el que se escribe a mano manda, el otro se calcula con el precio elegido
   const A = S.amt; let usd = null, ars = null;
-  if (A.kind === 'ars') { ars = A.v; usd = buy && A.v ? A.v / buy.price : null; } else { usd = A.v; ars = buy && A.v ? A.v * buy.price : null; } // usd = USD, o USDT en modo P2P
+  if (A.kind === 'ars') { ars = A.v; usd = inLeg && A.v ? A.v / inLeg.price : null; } else { usd = A.v; ars = inLeg && A.v ? A.v * inLeg.price : null; } // usd = USD, o USDT en modo P2P
   if (ars > 0) S.lastArs = ars;
   setV('usd', plain(usd)); setV('ars', plain(ars));
 
@@ -413,9 +420,9 @@ function renderArb() {
 
   // Resultado
   // Oficial: USD → USDT (conversión) − fee retiro − fee P2P · P2P: ya se compran USDT directo, solo queda el fee P2P
-  const ok = buy && top && usd > 0 && (p2pMode || p1k);
+  const ok = inLeg && outLeg && usd > 0 && (p2pMode || p1k);
   const usdt = ok ? (p2pMode ? usd : usd * p1k / 1000) : null, net = ok ? usdt - (p2pMode ? 0 : fW) - fP : null;
-  const sale = ok ? net * top.price : null, cost = ok ? usd * buy.price : null, gain = ok ? sale - cost : null;
+  const sale = ok ? net * outLeg.price : null, cost = ok ? usd * inLeg.price : null, gain = ok ? sale - cost : null;
   put('c-fee', ok && !p2pMode ? fmt2((1 - p1k / 1000) * 100) + '%' : '—');
   put('c-usdt', ok ? fmt2(usdt) : '—'); put('c-net', ok ? fmt2(net) : '—');
   put('c-sale', ok ? money(sale) : '—');
@@ -423,8 +430,11 @@ function renderArb() {
   put('c-pct', ok ? `<span class="${gain >= 0 ? 'pos' : 'neg'}">${sg(gain)}${fmt2(Math.abs(gain / cost) * 100)}%</span>` : '');
 
   const hint = S.sel.buy || S.sel.sell || S.sel.buyp ? '<button class="lnk" id="arb-reset">Volver a los mejores precios</button>' : 'Tocá una fila de Compra (dólar oficial o USDT P2P) y una de Venta (USDT P2P) para elegirlas.';
-  put('arb-msg', !buy ? (p2pMode ? 'Esperando precios de USDT en Compra…' : 'Esperando precios del dólar oficial…') : !top ? 'Mostrá "USDT P2P" en la columna Venta para calcular.'
-    : (lost ? `<span class="neg">Tu selección de ${lost} ya no figura en la lista: se usa el mejor precio.</span><br>` : '') + hint);
+  const how = p2pMode ? '<div class="sub">Publicando tus avisos: comprás al precio de la pestaña Venta y vendés al de la pestaña Compra.</div>' : '';
+  const msgV = 'Mostrá "USDT P2P" en la columna Venta para calcular.', msgC = p2pMode ? 'Esperando precios de USDT en Compra…' : 'Esperando precios del dólar oficial…';
+  const wait = p2pMode ? (!top ? msgV : !buy ? msgC : '') : (!buy ? msgC : !top ? msgV : '');
+  put('arb-msg', wait
+    || (lost ? `<span class="neg">Tu selección de ${lost} ya no figura en la lista: se usa el mejor precio.</span><br>` : '') + hint + how);
 }
 
 function renderStatus() {
