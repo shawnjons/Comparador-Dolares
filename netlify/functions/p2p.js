@@ -21,17 +21,6 @@ async function http(url, opts = {}) {
 
 // Bybit devuelve los medios de pago como códigos; se traducen con su lista de métodos (se guarda en memoria unas horas)
 let payMap = null, payAt = 0;
-async function payProbe() {
-  const tries = [['GET', 'https://api2.bybit.com/fiat/otc/configuration/queryAllPaymentList'], ['POST', 'https://api2.bybit.com/fiat/otc/configuration/queryAllPaymentList'], ['POST', 'https://api2.bybit.com/fiat/p2p/config/initial']];
-  const out = [];
-  for (const [m, u] of tries) {
-    try {
-      const r = await fetch(u, { method: m, headers: { 'content-type': 'application/json', 'user-agent': UA, accept: 'application/json' }, body: m === 'POST' ? '{}' : undefined });
-      out.push({ m, u, status: r.status, body: (await r.text()).slice(0, 300) });
-    } catch (e) { out.push({ m, u, error: e.message }); }
-  }
-  return out;
-}
 async function bybitPayMap() {
   if (payMap && Date.now() - payAt < (Object.keys(payMap).length ? 6 * 3600e3 : 600e3)) return payMap;
   const map = {};
@@ -123,7 +112,6 @@ const adapters = {
 
 exports.handler = async (event) => {
   const q = event.queryStringParameters || {};
-  if (q.debug === 'pay') { const m = await bybitPayMap(); return { statusCode: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ count: Object.keys(m).length, map: m, attempts: await payProbe() }) }; }
   const type = q.type === 'BUY' ? 'BUY' : 'SELL';
   const merchant = q.merchant === '1';
   const want = (q.ex || 'binance,okx,bybit').split(',').filter(e => adapters[e]);
